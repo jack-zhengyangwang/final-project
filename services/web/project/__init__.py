@@ -23,6 +23,31 @@ MAX_SCREEN_NAME_LENGTH = 50
 MAX_PASSWORD_LENGTH = 200
 MAX_MESSAGE_LENGTH = 1000
 MAX_SEARCH_LENGTH = 200
+MAX_SEARCH_PAGE = 100_000
+
+HIGHLIGHT_START = "\x01"
+HIGHLIGHT_STOP = "\x02"
+HEADLINE_OPTIONS = (
+    f"HighlightAll=true, StartSel={HIGHLIGHT_START}, StopSel={HIGHLIGHT_STOP}"
+)
+
+# PostgreSQL's "english" text search configuration drops these words
+# before indexing, so a query word is never reported as "missing" from
+# the words table just because it is one of these.
+STOP_WORDS = frozenset(
+    """
+    a about above after again against all am an and any are as at be
+    because been before being below between both but by can did do does
+    doing don down during each few for from further had has have having
+    he her here hers herself him himself his how i if in into is it its
+    itself just me more most my myself no nor not now of off on once
+    only or other our ours ourselves out over own same she should so
+    some such t than that the their theirs them themselves then there
+    these they this those through to too under until up very was we
+    were what when where which while who whom why will with you your
+    yours yourself yourselves
+    """.split()
+)
 
 
 def clean_input(value):
@@ -31,22 +56,21 @@ def clean_input(value):
 
 
 def extract_words(text):
-    """Lowercase alphabetic words, matching how the words table is built."""
-    return re.findall(r"[a-zA-Z']+", text.lower())
-
-
-def highlight(text, words):
-    """Escape text for safe HTML output, then wrap matching words in
-    <mark> tags. The escaping happens first, so raw HTML in a tweet can
-    never reach the page even though the result is rendered with |safe.
+    """Lowercase words split on runs of non-letters, matching how the
+    words table is built.
     """
-    escaped = html.escape(text)
-    for word in sorted(set(words), key=len, reverse=True):
-        if not word:
-            continue
-        pattern = re.compile(r"\b" + re.escape(word) + r"\b", re.IGNORECASE)
-        escaped = pattern.sub(lambda m: f"<mark>{m.group(0)}</mark>", escaped)
-    return escaped
+    return [w for w in re.split(r"[^a-zA-Z]+", text.lower()) if w]
+
+
+def mark_highlights(headline):
+    """Turn a ts_headline() result into safe HTML. The headline is plain
+    text apart from the two control-character markers, so it is
+    unescaped, escaped, and only then are the markers turned into
+    <mark> tags -- in that order, so raw HTML in a tweet can never reach
+    the page even though the result is rendered with |safe.
+    """
+    text = html.escape(html.unescape(headline))
+    return text.replace(HIGHLIGHT_START, "<mark>").replace(HIGHLIGHT_STOP, "</mark>")
 
 
 def get_db():
@@ -168,6 +192,8 @@ def search():
         page = 1
     if page < 1:
         page = 1
+    elif page > MAX_SEARCH_PAGE:
+        page = MAX_SEARCH_PAGE
     offset = (page - 1) * PAGE_SIZE
 
     tweets = []
@@ -192,38 +218,67 @@ def search():
                 has_more = len(tweets) > PAGE_SIZE
                 tweets = tweets[:PAGE_SIZE]
 
-                query_words = list(dict.fromkeys(extract_words(query_text)))
-                for tweet in tweets:
-                    tweet["text"] = highlight(html.unescape(tweet["text"]), query_words)
+                if tweets:
+                    cur.execute(
+                        """
+                        SELECT id_tweets,
+                               ts_headline('english', text,
+                                           plainto_tsquery('english', %s), %s) AS headline
+                        FROM tweets
+                        WHERE id_tweets = ANY(%s)
+                        """,
+                        (
+                            query_text,
+                            HEADLINE_OPTIONS,
+                            [t["id_tweets"] for t in tweets],
+                        ),
+                    )
+                    headlines = {
+                        row["id_tweets"]: row["headline"] for row in cur.fetchall()
+                    }
+                    for tweet in tweets:
+                        tweet["text"] = mark_highlights(headlines[tweet["id_tweets"]])
+
+                query_words = [
+                    w
+                    for w in dict.fromkeys(extract_words(query_text))
+                    if len(w) >= 3 and w not in STOP_WORDS
+                ]
 
                 if query_words:
                     cur.execute(
-                        "SELECT word FROM words WHERE word = ANY(%s)",
+                        "SELECT word, tweet_count FROM words WHERE word = ANY(%s)",
                         (query_words,),
                     )
-                    found = {row["word"] for row in cur.fetchall()}
-                    missing = [w for w in query_words if w not in found]
+                    known = {row["word"]: row["tweet_count"] for row in cur.fetchall()}
 
                     corrected = query_text
                     changed = False
-                    for word in missing:
+                    for word in query_words:
+                        own_count = known.get(word)
                         cur.execute(
                             """
-                            SELECT word
+                            SELECT word, tweet_count, similarity(word, %s) AS sim
                             FROM words
                             WHERE word %% %s
-                            ORDER BY similarity(word, %s) DESC
+                            ORDER BY sim DESC, tweet_count DESC
                             LIMIT 1
                             """,
                             (word, word),
                         )
-                        row = cur.fetchone()
-                        if row is not None:
+                        candidate = cur.fetchone()
+                        if candidate is None:
+                            continue
+                        if candidate["word"].lower() == word.lower():
+                            continue
+                        if (
+                            own_count is None
+                            or candidate["tweet_count"] >= own_count * 50
+                        ):
                             corrected = re.sub(
-                                re.escape(word),
-                                row["word"],
+                                r"\b" + re.escape(word) + r"\b",
+                                candidate["word"],
                                 corrected,
-                                count=1,
                                 flags=re.IGNORECASE,
                             )
                             changed = True

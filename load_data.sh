@@ -264,3 +264,6 @@ SQL
 tgt_psql -tA -c "SELECT 'users=' || (SELECT count(*) FROM users)
                       || ' tweets=' || (SELECT count(*) FROM tweets)
                       || ' words=' || (SELECT count(*) FROM words);"
+
+echo "topping up users ..." >&2
+"$(dirname "$0")/add_users.sh" "$(( (NUM_TWEETS + 1) / 2 ))" "$COMPOSE_FILE"
