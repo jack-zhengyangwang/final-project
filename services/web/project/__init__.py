@@ -1,4 +1,5 @@
 import html
+import re
 
 import psycopg
 from flask import (
@@ -21,11 +22,31 @@ PAGE_SIZE = 20
 MAX_SCREEN_NAME_LENGTH = 50
 MAX_PASSWORD_LENGTH = 200
 MAX_MESSAGE_LENGTH = 1000
+MAX_SEARCH_LENGTH = 200
 
 
 def clean_input(value):
     """Strip NUL characters, which postgres text columns cannot store."""
     return value.replace("\x00", "") if value else value
+
+
+def extract_words(text):
+    """Lowercase alphabetic words, matching how the words table is built."""
+    return re.findall(r"[a-zA-Z']+", text.lower())
+
+
+def highlight(text, words):
+    """Escape text for safe HTML output, then wrap matching words in
+    <mark> tags. The escaping happens first, so raw HTML in a tweet can
+    never reach the page even though the result is rendered with |safe.
+    """
+    escaped = html.escape(text)
+    for word in sorted(set(words), key=len, reverse=True):
+        if not word:
+            continue
+        pattern = re.compile(r"\b" + re.escape(word) + r"\b", re.IGNORECASE)
+        escaped = pattern.sub(lambda m: f"<mark>{m.group(0)}</mark>", escaped)
+    return escaped
 
 
 def get_db():
@@ -125,6 +146,98 @@ def home():
         next_cursor = {"created_at": last["created_at"], "id": last["id_tweets"]}
 
     return render_template("index.html", tweets=rows, next_cursor=next_cursor)
+
+
+SEARCH_QUERY = """
+    SELECT t.id_tweets, t.text, t.created_at, u.screen_name
+    FROM tweets t
+    JOIN users u ON u.id_users = t.id_users
+    WHERE t.fts @@ plainto_tsquery('english', %s)
+    ORDER BY t.fts <=> plainto_tsquery('english', %s)
+    LIMIT %s OFFSET %s
+"""
+
+
+@app.route("/search")
+def search():
+    query_text = clean_input(request.args.get("q", "")).strip()[:MAX_SEARCH_LENGTH]
+
+    try:
+        page = int(request.args.get("page", 1))
+    except (TypeError, ValueError):
+        page = 1
+    if page < 1:
+        page = 1
+    offset = (page - 1) * PAGE_SIZE
+
+    tweets = []
+    has_more = False
+    suggestion = None
+
+    if query_text:
+        conn = get_db()
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT numnode(plainto_tsquery('english', %s)) = 0 AS is_empty",
+                (query_text,),
+            )
+            is_empty = cur.fetchone()["is_empty"]
+
+            if not is_empty:
+                cur.execute(
+                    SEARCH_QUERY,
+                    (query_text, query_text, PAGE_SIZE + 1, offset),
+                )
+                tweets = cur.fetchall()
+                has_more = len(tweets) > PAGE_SIZE
+                tweets = tweets[:PAGE_SIZE]
+
+                query_words = list(dict.fromkeys(extract_words(query_text)))
+                for tweet in tweets:
+                    tweet["text"] = highlight(html.unescape(tweet["text"]), query_words)
+
+                if query_words:
+                    cur.execute(
+                        "SELECT word FROM words WHERE word = ANY(%s)",
+                        (query_words,),
+                    )
+                    found = {row["word"] for row in cur.fetchall()}
+                    missing = [w for w in query_words if w not in found]
+
+                    corrected = query_text
+                    changed = False
+                    for word in missing:
+                        cur.execute(
+                            """
+                            SELECT word
+                            FROM words
+                            WHERE word %% %s
+                            ORDER BY similarity(word, %s) DESC
+                            LIMIT 1
+                            """,
+                            (word, word),
+                        )
+                        row = cur.fetchone()
+                        if row is not None:
+                            corrected = re.sub(
+                                re.escape(word),
+                                row["word"],
+                                corrected,
+                                count=1,
+                                flags=re.IGNORECASE,
+                            )
+                            changed = True
+                    if changed and corrected.lower() != query_text.lower():
+                        suggestion = corrected
+
+    return render_template(
+        "search.html",
+        query=query_text,
+        tweets=tweets,
+        page=page,
+        has_more=has_more,
+        suggestion=suggestion,
+    )
 
 
 @app.route("/login", methods=["GET", "POST"])

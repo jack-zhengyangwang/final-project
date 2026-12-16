@@ -21,6 +21,7 @@
 <body>
 <nav>
   <a href="{{ url_for('home') }}">Home</a>
+  <a href="{{ url_for('search') }}">Search</a>
   {% if current_user.id_users %}
     <a href="{{ url_for('create_message') }}">New message</a>
     <a href="{{ url_for('logout') }}">Logout ({{ current_user.screen_name }})</a>

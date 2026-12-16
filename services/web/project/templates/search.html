@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Search</h1>
+<form method="get">
+  <input type="text" name="q" value="{{ query }}" placeholder="Search tweets">
+  <input type="submit" value="Search">
+</form>
+{% if suggestion %}
+  <p>Did you mean
+    <a href="{{ url_for('search', q=suggestion) }}">{{ suggestion }}</a>?
+  </p>
+{% endif %}
+{% if query %}
+  {% if tweets %}
+    {% for tweet in tweets %}
+      <div class="tweet">
+        <div class="meta">@{{ tweet.screen_name }} &middot; {{ tweet.created_at.strftime("%Y-%m-%d %H:%M") }}</div>
+        <div class="body">{{ tweet.text | safe }}</div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p>No messages found.</p>
+  {% endif %}
+  <p>
+    {% if page > 1 %}
+      <a href="{{ url_for('search', q=query, page=page - 1) }}">Previous</a>
+    {% endif %}
+    {% if has_more %}
+      <a href="{{ url_for('search', q=query, page=page + 1) }}">Next</a>
+    {% endif %}
+  </p>
+{% endif %}
+{% endblock %}
