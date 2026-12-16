@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Twitter Clone</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2em auto; color: #222; }
+  nav a { margin-right: 1em; }
+  .tweet { border-bottom: 1px solid #ddd; padding: 0.75em 0; }
+  .tweet .meta { color: #666; font-size: 0.85em; }
+  .error { color: #b00020; }
+  form input, form textarea {
+    display: block;
+    width: 100%;
+    padding: 0.4em;
+    margin: 0.3em 0 1em;
+    box-sizing: border-box;
+  }
+</style>
+</head>
+<body>
+<nav>
+  <a href="{{ url_for('home') }}">Home</a>
+  {% if current_user.id_users %}
+    <a href="{{ url_for('create_message') }}">New message</a>
+    <a href="{{ url_for('logout') }}">Logout ({{ current_user.screen_name }})</a>
+  {% else %}
+    <a href="{{ url_for('login') }}">Login</a>
+    <a href="{{ url_for('create_account') }}">Create account</a>
+  {% endif %}
+</nav>
+<hr>
+{% block content %}{% endblock %}
+</body>
+</html>

@@ -19,6 +19,7 @@ jobs:
           DATABASE_URL=postgresql://hello_flask:hello_flask@db:5432/hello_flask_dev
           SQL_HOST=db
           SQL_PORT=5432
+          SECRET_KEY=test-secret-key
           DATABASE=postgres
           APP_FOLDER=/usr/src/app
           ENV

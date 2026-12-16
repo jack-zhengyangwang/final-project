@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Home</h1>
+{% if tweets %}
+  {% for tweet in tweets %}
+    <div class="tweet">
+      <div class="meta">@{{ tweet.screen_name }} &middot; {{ tweet.created_at.strftime("%Y-%m-%d %H:%M") }}</div>
+      <div class="body">{{ tweet.text }}</div>
+    </div>
+  {% endfor %}
+{% else %}
+  <p>No messages yet.</p>
+{% endif %}
+{% if next_cursor %}
+  <p>
+    <a href="{{ url_for('home', before_created_at=next_cursor.created_at, before_id=next_cursor.id) }}">
+      Previous messages
+    </a>
+  </p>
+{% endif %}
+{% endblock %}

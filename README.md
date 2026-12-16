@@ -28,6 +28,7 @@ POSTGRES_DB={your db name}
 FLASK_APP=project/__init__.py
 FLASK_DEBUG=0
 DATABASE_URL=postgresql://{your username}:{your password}@db:5432/{your db name}
+SECRET_KEY={a random secret}
 SQL_HOST=db
 SQL_PORT=5432
 DATABASE=postgres
@@ -40,6 +41,7 @@ APP_FOLDER=/home/app/web
 FLASK_APP=project/__init__.py
 FLASK_DEBUG=1
 DATABASE_URL=postgresql://hello_flask:hello_flask@db:5432/hello_flask_dev
+SECRET_KEY=dev
 SQL_HOST=db
 SQL_PORT=5432
 DATABASE=postgres
@@ -53,23 +55,27 @@ The dev database credentials must match the `db` service in
 
 ```
 $ docker compose -f docker-compose.prod.yml up -d --build
-$ docker compose -f docker-compose.prod.yml exec web python manage.py create_db
 ```
+
+The schema in `services/postgres/schema.sql` loads automatically the first
+time the `db` volume is created.
 
 ### Development
 
 ```
 $ docker compose up -d --build
-$ docker compose exec web python manage.py seed_db
 ```
+
+To load test data, run `./load_data.sh NUM_TWEETS`; see the comments at the
+top of the script.
 
 ### Using the app
 
 The app runs at `http://localhost:1147`.
 
-- `/` returns `{"hello": "world"}`
-- `/upload` shows a form for uploading a file
-- `/media/<filename>` shows an uploaded file
+- `/` lists the most recent messages
+- `/login`, `/logout`, `/create_account` manage accounts
+- `/create_message` posts a new message when logged in
 
 To shut the containers down and delete the volumes, run:
 
