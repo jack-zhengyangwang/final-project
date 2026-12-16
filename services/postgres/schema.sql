@@ -19,10 +19,6 @@ CREATE TABLE users (
 -- index lookup, so screen_name gets a UNIQUE btree index.
 CREATE UNIQUE INDEX users_screen_name_key ON users (screen_name);
 
--- pg_trgm index backing the spelling suggestions on /search.
-CREATE INDEX users_screen_name_trgm_idx
-    ON users USING gin (screen_name gin_trgm_ops);
-
 -- Passwords are kept out of the users table, so that a plain scan of
 -- users never touches a password hash. Werkzeug's generate_password_hash
 -- output is a single self-describing text value (method$salt$hash).
@@ -53,7 +49,15 @@ CREATE INDEX tweets_users_idx ON tweets (id_users);
 -- that the index can also return the scores needed to order by relevance.
 CREATE INDEX tweets_fts_rum_idx ON tweets USING rum (fts rum_tsvector_ops);
 
+-- /search: the distinct lowercase, unstemmed words that appear in tweets,
+-- with the number of tweets containing each word. The data loading script
+-- fills this table; it is not populated by the schema.
+CREATE TABLE words (
+    word TEXT PRIMARY KEY,
+    tweet_count BIGINT NOT NULL
+);
+
 -- /search: pg_trgm index used to suggest corrections for misspelled words.
-CREATE INDEX tweets_text_trgm_idx ON tweets USING gin (text gin_trgm_ops);
+CREATE INDEX words_word_trgm_idx ON words USING gin (word gin_trgm_ops);
 
 COMMIT;
