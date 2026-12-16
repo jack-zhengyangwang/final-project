@@ -74,18 +74,27 @@ trap 'rm -rf "$LOAD_TMP"' EXIT
 CHOSEN_AUTH=$(cat <<SQL
 chosen AS (
     SELECT id_tweets, id_users, text, created_at
-    FROM tweets
-    WHERE text IS NOT NULL
-      AND id_users IS NOT NULL
+    FROM (
+        SELECT DISTINCT ON (id_tweets)
+               id_tweets, id_users, text, created_at
+        FROM tweets
+        WHERE text IS NOT NULL
+          AND id_users IS NOT NULL
+        ORDER BY id_tweets DESC
+    ) t
     ORDER BY id_tweets DESC
     LIMIT ${NUM_TWEETS}
 ),
 auth AS (
-    SELECT u.id_users,
-           min(u.id_users) OVER (PARTITION BY u.screen_name) AS canon_id
-    FROM users u
-    WHERE u.id_users IN (SELECT id_users FROM chosen)
-      AND u.screen_name IS NOT NULL
+    SELECT id_users,
+           min(id_users) OVER (PARTITION BY screen_name) AS canon_id
+    FROM (
+        SELECT id_users, min(screen_name) AS screen_name
+        FROM users
+        WHERE id_users IN (SELECT id_users FROM chosen)
+          AND screen_name IS NOT NULL
+        GROUP BY id_users
+    ) u
 )
 SQL
 )
@@ -101,8 +110,13 @@ WITH ${CHOSEN_AUTH},
 canon AS (
     SELECT u.id_users, u.screen_name, u.name,
            COALESCE(u.created_at, now()) AS created_at
-    FROM users u
-    WHERE u.id_users IN (SELECT canon_id FROM auth)
+    FROM (
+        SELECT id_users, min(screen_name) AS screen_name,
+               min(name) AS name, min(created_at) AS created_at
+        FROM users
+        WHERE id_users IN (SELECT canon_id FROM auth)
+        GROUP BY id_users
+    ) u
 ),
 tweets_out AS (
     SELECT c.id_tweets, a.canon_id AS id_users, c.text,
@@ -118,13 +132,14 @@ need AS (
            ) AS deficit
 ),
 pad AS (
-    SELECT DISTINCT ON (u.screen_name)
-           u.id_users, u.screen_name, u.name,
+    SELECT u.id_users, u.screen_name, u.name,
            COALESCE(u.created_at, now()) AS created_at
     FROM users u
     WHERE u.screen_name IS NOT NULL
-      AND u.screen_name NOT IN (SELECT screen_name FROM canon)
-    ORDER BY u.screen_name, u.id_users
+      AND NOT EXISTS (
+              SELECT 1 FROM canon c
+              WHERE c.screen_name = u.screen_name
+          )
     LIMIT (SELECT deficit FROM need)
 )
 SELECT id_users, screen_name, name, created_at FROM canon
@@ -190,36 +205,22 @@ INSERT INTO words (word, tweet_count)
 SELECT word, count(*) AS tweet_count
 FROM (
     SELECT DISTINCT id_tweets, lower(token) AS word
-    FROM tweets,
-         regexp_split_to_table(tweets.text, '[^A-Za-z0-9]+') AS tokenized(token)
+    FROM (
+        SELECT id_tweets,
+               regexp_replace(
+                   regexp_replace(
+                       regexp_replace(text, 'https?://[^[:space:]]+', '', 'g'),
+                       '@[A-Za-z0-9_]+', '', 'g'),
+                   '[0-9]+', '', 'g') AS cleaned
+        FROM tweets
+    ) AS t,
+    regexp_split_to_table(t.cleaned, '[^A-Za-z]+') AS tokenized(token)
     WHERE token <> ''
-      AND char_length(token) <= 64
+      AND char_length(token) >= 3
 ) AS s
 GROUP BY word
+HAVING count(*) >= 5
 ON CONFLICT (word) DO UPDATE SET tweet_count = EXCLUDED.tweet_count;
-SQL
-
-echo "padding users ..." >&2
-tgt_psql <<'SQL'
-DO $$
-DECLARE
-    n_tweets BIGINT;
-    n_users  BIGINT;
-    deficit  BIGINT;
-    base     BIGINT;
-BEGIN
-    SELECT count(*) INTO n_tweets FROM tweets;
-    SELECT count(*) INTO n_users  FROM users;
-    deficit := (n_tweets + 1) / 2 - n_users;
-    IF deficit > 0 THEN
-        SELECT count(*) INTO base FROM users WHERE screen_name LIKE 'padding\_%';
-        INSERT INTO users (screen_name, name)
-        SELECT 'padding_' || (base + g), 'padding user'
-        FROM generate_series(1, deficit) AS g
-        ON CONFLICT DO NOTHING;
-    END IF;
-END
-$$;
 SQL
 
 echo "fixing sequences and analyzing ..." >&2
