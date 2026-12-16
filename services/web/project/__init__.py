@@ -261,27 +261,23 @@ def search():
                             SELECT word, tweet_count, similarity(word, %s) AS sim
                             FROM words
                             WHERE word %% %s
+                              AND word <> %s
+                              AND (%s::bigint IS NULL OR tweet_count >= %s::bigint * 50)
                             ORDER BY sim DESC, tweet_count DESC
                             LIMIT 1
                             """,
-                            (word, word),
+                            (word, word, word, own_count, own_count),
                         )
                         candidate = cur.fetchone()
                         if candidate is None:
                             continue
-                        if candidate["word"].lower() == word.lower():
-                            continue
-                        if (
-                            own_count is None
-                            or candidate["tweet_count"] >= own_count * 50
-                        ):
-                            corrected = re.sub(
-                                r"\b" + re.escape(word) + r"\b",
-                                candidate["word"],
-                                corrected,
-                                flags=re.IGNORECASE,
-                            )
-                            changed = True
+                        corrected = re.sub(
+                            r"\b" + re.escape(word) + r"\b",
+                            candidate["word"],
+                            corrected,
+                            flags=re.IGNORECASE,
+                        )
+                        changed = True
                     if changed and corrected.lower() != query_text.lower():
                         suggestion = corrected
 

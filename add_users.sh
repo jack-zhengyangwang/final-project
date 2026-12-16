@@ -76,7 +76,7 @@ while [ "$count" -lt "$TARGET_USERS" ]; do
 
     batch=$(src_psql -c "
         COPY (
-            SELECT screen_name, name, created_at
+            SELECT screen_name, name, COALESCE(created_at, now()) AS created_at
             FROM users TABLESAMPLE SYSTEM (${BATCH_SAMPLE_PERCENT})
             WHERE screen_name IS NOT NULL
         ) TO STDOUT;
