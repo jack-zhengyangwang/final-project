@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+
+# virtual environments
+venv/
+env/
+services/web/env/
+
+# secrets: production env files
+.env.dev
+.env.prod
+.env.prod.db
+
+# uploaded files and collected static files
+services/web/project/media/
+services/web/project/static/
+
+# OS / editor junk
+.DS_Store
+*.swp
