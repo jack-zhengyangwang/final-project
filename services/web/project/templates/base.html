@@ -4,17 +4,84 @@
 <meta charset="utf-8">
 <title>Twitter Clone</title>
 <style>
-  body { font-family: sans-serif; max-width: 640px; margin: 2em auto; color: #222; }
-  nav a { margin-right: 1em; }
-  .tweet { border-bottom: 1px solid #ddd; padding: 0.75em 0; }
-  .tweet .meta { color: #666; font-size: 0.85em; }
+  body {
+    font-family: sans-serif;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 0 1em 2em;
+    background: #eef7ee;
+    color: #1b3a1b;
+    box-sizing: border-box;
+  }
+  nav {
+    background: #1b5e20;
+    margin: 0 -1em 1em;
+    padding: 0.75em 1em;
+  }
+  nav a {
+    color: #fff;
+    text-decoration: none;
+    margin-right: 1em;
+    font-weight: bold;
+  }
+  nav a:hover { text-decoration: underline; }
+  a { color: #2e7d32; }
+  .tweet {
+    background: #fff;
+    border: 1px solid #c8e6c9;
+    border-radius: 8px;
+    padding: 0.75em 1em;
+    margin: 0.75em 0;
+  }
+  .tweet .meta { color: #666; font-size: 0.85em; margin-bottom: 0.3em; }
+  .tweet .meta .user { color: #1b5e20; font-weight: bold; }
+  .tweet .meta .time { color: #777; }
+  .tweet .body mark, .tweet .body b {
+    background: #c8e6c9;
+    color: inherit;
+    padding: 0 0.15em;
+    border-radius: 3px;
+  }
   .error { color: #b00020; }
   form input, form textarea {
     display: block;
     width: 100%;
-    padding: 0.4em;
+    padding: 0.5em;
     margin: 0.3em 0 1em;
     box-sizing: border-box;
+    border: 1px solid #a5d6a7;
+    border-radius: 4px;
+    font-size: 1em;
+  }
+  input[type="submit"] {
+    background: #2e7d32;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+    width: auto;
+    padding: 0.5em 1.2em;
+  }
+  input[type="submit"]:hover { background: #256029; }
+  .search-form {
+    display: flex;
+    gap: 0.5em;
+    align-items: center;
+  }
+  .search-form input[type="text"] { margin: 0; flex: 1; }
+  .search-form input[type="submit"] { margin: 0; }
+  .btn {
+    display: inline-block;
+    background: #2e7d32;
+    color: #fff;
+    padding: 0.4em 1em;
+    border-radius: 4px;
+    text-decoration: none;
+    margin-right: 0.5em;
+  }
+  .btn:hover { background: #256029; }
+  @media (max-width: 480px) {
+    body { padding: 0 0.5em 1.5em; }
+    nav { margin: 0 -0.5em 1em; }
   }
 </style>
 </head>

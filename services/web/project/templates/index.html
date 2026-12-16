@@ -4,7 +4,7 @@
 {% if tweets %}
   {% for tweet in tweets %}
     <div class="tweet">
-      <div class="meta">@{{ tweet.screen_name }} &middot; {{ tweet.created_at.strftime("%Y-%m-%d %H:%M") }}</div>
+      <div class="meta"><span class="user">@{{ tweet.screen_name }}</span> &middot; <span class="time">{{ tweet.created_at.strftime("%Y-%m-%d %H:%M") }}</span></div>
       <div class="body">{{ tweet.text }}</div>
     </div>
   {% endfor %}
@@ -13,7 +13,7 @@
 {% endif %}
 {% if next_cursor %}
   <p>
-    <a href="{{ url_for('home', before_created_at=next_cursor.created_at, before_id=next_cursor.id) }}">
+    <a class="btn" href="{{ url_for('home', before_created_at=next_cursor.created_at, before_id=next_cursor.id) }}">
       Previous messages
     </a>
   </p>
