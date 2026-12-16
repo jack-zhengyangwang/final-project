@@ -28,7 +28,7 @@ POSTGRES_DB={your db name}
 FLASK_APP=project/__init__.py
 FLASK_DEBUG=0
 DATABASE_URL=postgresql://{your username}:{your password}@db:5432/{your db name}
-SECRET_KEY={a random secret}
+SECRET_KEY={a random secret}   # optional; config.py defaults to "dev"
 SQL_HOST=db
 SQL_PORT=5432
 DATABASE=postgres
@@ -66,8 +66,14 @@ time the `db` volume is created.
 $ docker compose up -d --build
 ```
 
-To load test data, run `./load_data.sh NUM_TWEETS`; see the comments at the
-top of the script.
+`load_data.sh` and `add_users.sh` both read from a running CSCI 143
+homework twitter container (`SRC_CONTAINER`, default
+`twitter_postgres_indexes-pg_normalized_batch-1`); start it before running
+either script. `./load_data.sh NUM_TWEETS` loads tweets and their authors,
+then tops up the users table via `add_users.sh`. `./add_users.sh
+TARGET_USERS` can also be run on its own to grow the users table. Both
+scripts take an optional compose file argument; see the comments at the
+top of each script.
 
 ### Using the app
 
@@ -75,6 +81,8 @@ The app runs at `http://localhost:1147`.
 
 - `/` lists the most recent messages
 - `/login`, `/logout`, `/create_account` manage accounts
+- `/search` performs full text search over messages, with relevance
+  ranking, highlighted matches, and spelling suggestions
 - `/create_message` posts a new message when logged in
 
 To shut the containers down and delete the volumes, run:
@@ -82,5 +90,5 @@ To shut the containers down and delete the volumes, run:
 ```
 $ docker compose down -v
 ```
-
-Add `-f docker-compose.prod.yml` to shut down the production stack.
+This deletes the database volume along with the containers. Drop `-v` to
+keep the data. Add `-f docker-compose.prod.yml` to shut down the production stack.
