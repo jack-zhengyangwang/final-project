@@ -61,7 +61,25 @@ tgt_psql() {
 }
 
 LOAD_TMP=$(mktemp -d)
-trap 'rm -rf "$LOAD_TMP"' EXIT
+
+# The FTS and trigram indexes slow down the bulk load, and are therefore
+# dropped before loading and recreated afterwards, exactly as in
+# schema.sql. This happens on every exit, including failure, so the
+# indexes are never left missing.
+recreate_indexes() {
+    echo "recreating indexes ..." >&2
+    tgt_psql <<'SQL'
+SET maintenance_work_mem = '1GB';
+CREATE INDEX IF NOT EXISTS tweets_fts_rum_idx ON tweets USING rum (fts rum_tsvector_ops);
+CREATE INDEX IF NOT EXISTS words_word_trgm_idx ON words USING gin (word gin_trgm_ops);
+SQL
+}
+
+trap 'recreate_indexes; rm -rf "$LOAD_TMP"' EXIT
+
+echo "dropping indexes for faster load ..." >&2
+tgt_psql -c "DROP INDEX IF EXISTS tweets_fts_rum_idx;"
+tgt_psql -c "DROP INDEX IF EXISTS words_word_trgm_idx;"
 
 # ---------------------------------------------------------------- selection
 #
@@ -140,7 +158,9 @@ pad AS (
               SELECT 1 FROM canon c
               WHERE c.screen_name = u.screen_name
           )
-    LIMIT (SELECT deficit FROM need)
+    -- source users can repeat screen_names among themselves, so pull
+    -- three times as many candidates as the deficit requires.
+    LIMIT (SELECT deficit FROM need) * 3
 )
 SELECT id_users, screen_name, name, created_at FROM canon
 UNION ALL

@@ -18,6 +18,14 @@ app = Flask(__name__)
 app.config.from_object("project.config.Config")
 
 PAGE_SIZE = 20
+MAX_SCREEN_NAME_LENGTH = 50
+MAX_PASSWORD_LENGTH = 200
+MAX_MESSAGE_LENGTH = 1000
+
+
+def clean_input(value):
+    """Strip NUL characters, which postgres text columns cannot store."""
+    return value.replace("\x00", "") if value else value
 
 
 def get_db():
@@ -43,6 +51,21 @@ def current_user():
 @app.context_processor
 def inject_user():
     return {"current_user": current_user()}
+
+
+@app.before_request
+def validate_session_user():
+    id_users = session.get("id_users")
+    if id_users is None or request.endpoint in ("login", "staticfiles"):
+        return None
+
+    conn = get_db()
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM users WHERE id_users = %s", (id_users,))
+        if cur.fetchone() is None:
+            session.clear()
+            return redirect(url_for("login"))
+    return None
 
 
 HOME_QUERY = """
@@ -111,11 +134,16 @@ def login():
 
     error = None
     if request.method == "POST":
-        screen_name = request.form.get("screen_name", "").strip()
-        password = request.form.get("password", "")
+        screen_name = clean_input(request.form.get("screen_name", "")).strip()
+        password = clean_input(request.form.get("password", ""))
 
         if not screen_name or not password:
             error = "Please enter a username and password."
+        elif (
+            len(screen_name) > MAX_SCREEN_NAME_LENGTH
+            or len(password) > MAX_PASSWORD_LENGTH
+        ):
+            error = "Username or password is too long."
         else:
             conn = get_db()
             with conn.cursor() as cur:
@@ -155,12 +183,17 @@ def create_account():
 
     error = None
     if request.method == "POST":
-        screen_name = request.form.get("screen_name", "").strip()
-        password = request.form.get("password", "")
-        confirm_password = request.form.get("confirm_password", "")
+        screen_name = clean_input(request.form.get("screen_name", "")).strip()
+        password = clean_input(request.form.get("password", ""))
+        confirm_password = clean_input(request.form.get("confirm_password", ""))
 
         if not screen_name or not password:
             error = "Please enter a username and password."
+        elif (
+            len(screen_name) > MAX_SCREEN_NAME_LENGTH
+            or len(password) > MAX_PASSWORD_LENGTH
+        ):
+            error = "Username or password is too long."
         elif password != confirm_password:
             error = "Passwords do not match."
         else:
@@ -197,9 +230,11 @@ def create_message():
 
     error = None
     if request.method == "POST":
-        text = request.form.get("text", "").strip()
+        text = clean_input(request.form.get("text", "")).strip()
         if not text:
             error = "Message cannot be empty."
+        elif len(text) > MAX_MESSAGE_LENGTH:
+            error = f"Message must be {MAX_MESSAGE_LENGTH} characters or fewer."
         else:
             conn = get_db()
             with conn.cursor() as cur:
